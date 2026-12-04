@@ -1,7 +1,21 @@
 /* You can add global styles to this file, and also import other style files */
 @charset "utf-8";
-html, body { background-color: #00ccff; }
-@media (prefers-color-scheme: dark) { html, body { background-color: #121212; } }
+html {
+  background-color: #00ccff;
+}
+
+body {
+  background-color: #00ccff;
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+@media (prefers-color-scheme: dark) {
+  html {
+    background-color: #121212;
+  }
+}
 
 .titulomenu {
 	font-family: Arial, Helvetica, sans-serif;
@@ -95,7 +109,7 @@ html, body { background-color: #00ccff; }
 
 /* Custom */
 
-body { background-color: #0CF; margin: 0; }
+// body { background-color: #0CF; margin: 0; }
 
 a:link { text-decoration: none; }
 
