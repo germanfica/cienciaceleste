@@ -14,6 +14,10 @@ const {
     buildMdLeyes,
     buildAllLeyes,
     buildAllDocs,
+    syncRollos,
+    syncMini,
+    syncLeyes,
+    syncDocs,
     genDocIds,
     frontendStart,
     frontendWatch,
@@ -65,6 +69,12 @@ task("frontend:deploy:ghpages", frontendDeployGhpages);
 task("write:rollo", writeRolloHtml);
 task("write:minirollo", writeMinirolloHtml);
 task("write:ley", writeLeyHtml);
+
+// Sync generated documents
+task("sync:rollos", syncRollos);
+task("sync:mini", syncMini);
+task("sync:leyes", syncLeyes);
+task("sync:docs", syncDocs);
 
 // Default: full rollos
 task("default", buildAllRollos);

@@ -107,6 +107,8 @@ const frontendDeployGhpages = series(deployGhpages);
 // install frontend + tools
 const installAll = series(installFrontend, installTools);
 
+const { syncRollos, syncMini, syncLeyes, syncDocs } = require("./sync-docs");
+
 module.exports = {
   installAll,
   writeRolloHtml,
@@ -119,6 +121,10 @@ module.exports = {
   buildMdLeyes,
   buildAllLeyes,
   buildAllDocs,
+  syncRollos,
+  syncMini,
+  syncLeyes,
+  syncDocs,
   genDocIds,
   frontendStart,
   frontendWatch,

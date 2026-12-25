@@ -29,6 +29,10 @@
     "build:all:mini": "gulp build:all:mini",
     "build:all:rollos": "gulp build:all:rollos",
     "build:all:docs": "gulp build:all:docs",
+    "sync:rollos": "gulp sync:rollos",
+    "sync:mini": "gulp sync:mini",
+    "sync:leyes": "gulp sync:leyes",
+    "sync:docs": "gulp sync:docs",
     "gulp": "node --max-old-space-size=8192 ./node_modules/gulp/bin/gulp.js"
   },
   "keywords": [],
