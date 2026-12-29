@@ -1,5 +1,5 @@
 /**
- * tools/npm/helpers.js
+ * build/npm/helpers.js
  *
  * Provides helper functions to create Gulp-compatible tasks for running shell commands.
  * These tasks use fancy-log for structured logging and child_process for execution.
@@ -12,6 +12,7 @@
 const { exec: execCb } = require("child_process");
 const { promisify } = require("util");
 const path = require("node:path");
+const { pathToFileURL } = require("node:url");
 const log = require("fancy-log");
 
 const exec = promisify(execCb);
@@ -75,4 +76,23 @@ function nodeOut(file, extraArgs = []) {
   return run(`"${process.execPath}" out/${file} ${args}`);
 }
 
-module.exports = { run, npmRun, nodeOut };
+/**
+ * Creates a Gulp task that calls an exported function after compilation.
+ *
+ * @param {string} file - The relative file path inside the "out" directory.
+ * @param {string} method - The exported function name.
+ * @param {...unknown} args - Arguments passed to the exported function.
+ * @returns {Function} A Gulp-compatible async task function.
+ */
+function nodeModule(file, method, ...args) {
+  return async function task() {
+    const modulePath = path.join(TOOLS_DIR, "out", file);
+    const mod = await import(pathToFileURL(modulePath).href);
+    if (typeof mod[method] !== "function") {
+      throw new Error(`Missing function export "${method}" in ${file}`);
+    }
+    await mod[method](...args);
+  };
+}
+
+module.exports = { run, npmRun, nodeOut, nodeModule };

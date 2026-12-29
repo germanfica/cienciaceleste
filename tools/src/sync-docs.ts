@@ -2,7 +2,7 @@
 // Ejemplo: node out/sync-docs.js --collection rollos --dry-run
 import fs from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -191,15 +191,24 @@ async function publish(plans: Plan[]): Promise<void> {
   }
 }
 
-async function main(): Promise<void> {
-  const { values } = parseArgs({
+export async function syncDocs(collection?: string): Promise<void> {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
     options: {
       collection: { type: "string" },
       "base-url": { type: "string" },
       "dry-run": { type: "boolean", default: false },
     },
   });
-  const key = values.collection;
+  for (const arg of positionals) {
+    if (!collection || arg !== `sync:${collection}`) {
+      throw new Error(`Argumento inesperado: ${arg}`);
+    }
+  }
+  if (collection && values.collection !== undefined) {
+    throw new Error("La tarea de Gulp ya define la colección.");
+  }
+  const key = collection ?? values.collection;
   if (!key || !Object.hasOwn(COLLECTIONS, key)) {
     throw new Error("Usá --collection rollos|mini|leyes|docs");
   }
@@ -227,7 +236,9 @@ async function main(): Promise<void> {
   console.log("Sincronización completada en frontend/public/docs");
 }
 
-main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : error);
-  process.exitCode = 1;
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  syncDocs().catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exitCode = 1;
+  });
+}
