@@ -1,5 +1,5 @@
 // tools/src/sync-docs.ts
-// Ejemplo: node out/sync-docs.js --collection rollos --dry-run
+// Ejemplo: node out/sync-docs.js --collection divinos-rollos --dry-run
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -9,16 +9,36 @@ const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SOURCE = path.join(ROOT, "tools/public/docs");
 const TARGET = path.join(ROOT, "frontend/public/docs");
 const PAGES = "index/pages";
-const ROLLOS = "rollo";
-const MINI = "divino-minirollo";
-const LEYES = "divinas-leyes";
+const DIVINO_ROLLO = "divino-rollo";
+const DIVINO_MINIROLLO = "divino-minirollo";
+const DIVINA_LEY = "divina-ley";
+
+const LABELS = {
+  [DIVINO_ROLLO]: "divinos rollos",
+  [DIVINO_MINIROLLO]: "divinos minirollos",
+  [DIVINA_LEY]: "divinas leyes",
+} as const;
 
 const COLLECTIONS = {
-  rollos: [ROLLOS],
-  mini: [MINI],
-  leyes: [LEYES],
-  docs: [ROLLOS, MINI, LEYES],
+  "divinos-rollos": [DIVINO_ROLLO],
+  "divinos-minirollos": [DIVINO_MINIROLLO],
+  "divinas-leyes": [DIVINA_LEY],
+  docs: [DIVINO_ROLLO, DIVINO_MINIROLLO, DIVINA_LEY],
 } as const;
+
+// Conservar los nombres de las carpetas que usan el generador y el frontend.
+const DIRECTORIES = {
+  [DIVINO_ROLLO]: "rollo",
+  [DIVINO_MINIROLLO]: "divino-minirollo",
+  [DIVINA_LEY]: "divinas-leyes",
+} as const;
+
+// Compatibilidad con las tareas de Gulp y los comandos anteriores.
+const ALIASES = new Map([
+  ["rollos", "divinos-rollos"],
+  ["mini", "divinos-minirollos"],
+  ["leyes", "divinas-leyes"],
+]);
 
 type Collection = (typeof COLLECTIONS)[keyof typeof COLLECTIONS][number];
 type Files = Map<string, string>;
@@ -80,14 +100,14 @@ async function list(dir: string): Promise<string[]> {
   }
 }
 
-// El frontend consulta las leyes directamente en las páginas del índice.
+// El frontend consulta las divinas leyes directamente en las páginas del índice.
 async function collect(name: Collection, baseUrl?: string): Promise<Files> {
-  const src = path.join(SOURCE, name);
+  const src = path.join(SOURCE, DIRECTORIES[name]);
   const files = new Map<string, string>();
   const load = <T>(file: string) => readJson<T>(path.join(src, file));
   const include = (file: string, value: unknown) => files.set(file, JSON.stringify(value, null, 2));
   const check = (ok: boolean, file: string) => {
-    if (!ok) throw new Error(`Datos incompletos o inconsistentes: ${name}/${file}`);
+    if (!ok) throw new Error(`Datos incompletos o inconsistentes: ${DIRECTORIES[name]}/${file}`);
   };
 
   const index = await load<IndexRow[]>("docs-index.json");
@@ -96,14 +116,14 @@ async function collect(name: Collection, baseUrl?: string): Promise<Files> {
   const ids = new Set(rows.map(row => String(row.id)));
   check(ids.size > 0 && ids.size === rows.length, "docs-index.json");
 
-  if (name !== LEYES) {
+  if (name !== DIVINA_LEY) {
     include("docs-index.json", rows);
     for (const id of ids) {
       check(/^[1-9]\d*$/.test(id), "docs-index.json");
       const file = `${id}.json`;
       const doc = await load<DocumentJson>(file);
       check(String(doc.id) === id && Array.isArray(doc.bloques), file);
-      if (name === ROLLOS) useFrontendImages(doc, baseUrl);
+      if (name === DIVINO_ROLLO) useFrontendImages(doc, baseUrl);
       include(file, doc);
     }
   }
@@ -115,7 +135,7 @@ async function collect(name: Collection, baseUrl?: string): Promise<Files> {
     && totalPages === Math.ceil(maxId / pageSize), metaFile);
   include(metaFile, meta);
 
-  // Las leyes usan nombres con ceros iniciales (0001.json).
+  // Las divinas leyes usan nombres con ceros iniciales (0001.json).
   const pending = new Set(rows.map(row => Number(row.id)));
   check(pending.size === rows.length && Math.max(...pending) === maxId, metaFile);
   for (let page = 1; page <= totalPages; page++) {
@@ -132,10 +152,10 @@ async function collect(name: Collection, baseUrl?: string): Promise<Files> {
 }
 
 async function plan(name: Collection, baseUrl?: string): Promise<Plan> {
-  const dest = path.join(TARGET, name);
+  const dest = path.join(TARGET, DIRECTORIES[name]);
   const files = await collect(name, baseUrl);
   const managed: string[] = [];
-  if (name !== LEYES) {
+  if (name !== DIVINA_LEY) {
     managed.push(...(await list(dest)).filter(f => /^(?:\d+|README)\.json$/.test(f)));
   }
   for (const f of await list(path.join(dest, PAGES))) {
@@ -174,7 +194,7 @@ async function publish(plans: Plan[]): Promise<void> {
       } });
     }
     for (const { name, write, remove } of plans) {
-      const dir = path.join(next, name);
+      const dir = path.join(next, DIRECTORIES[name]);
       await fs.mkdir(path.join(dir, PAGES), { recursive: true });
       for (const [file, content] of write) await fs.writeFile(path.join(dir, file), content);
       for (const file of remove) await fs.unlink(path.join(dir, file));
@@ -208,15 +228,16 @@ export async function syncDocs(collection?: string): Promise<void> {
   if (collection && values.collection !== undefined) {
     throw new Error("La tarea de Gulp ya define la colección.");
   }
-  const key = collection ?? values.collection;
+  const requested = collection ?? values.collection;
+  const key = requested && (ALIASES.get(requested) ?? requested);
   if (!key || !Object.hasOwn(COLLECTIONS, key)) {
-    throw new Error("Usá --collection rollos|mini|leyes|docs");
+    throw new Error("Usá --collection divinos-rollos|divinos-minirollos|divinas-leyes|docs");
   }
   const dryRun = values["dry-run"];
   const baseUrl = parseBaseUrl(values["base-url"]);
   const names = COLLECTIONS[key as keyof typeof COLLECTIONS];
 
-  if (!baseUrl && names.some(name => name === ROLLOS)) {
+  if (!baseUrl && names.some(name => name === DIVINO_ROLLO)) {
     console.warn("Advertencia: no se proporcionó --base-url. Se conservarán las URLs originales de las imágenes.");
   }
 
@@ -224,11 +245,11 @@ export async function syncDocs(collection?: string): Promise<void> {
 
   for (const { name, write, remove } of plans) {
     const prefix = dryRun ? "[Simulación] " : "";
-    console.log(`${prefix}${name}: ${write.size} a escribir, ${remove.length} a eliminar`);
+    console.log(`${prefix}${LABELS[name]}: ${write.size} a escribir, ${remove.length} a eliminar`);
     if (dryRun) {
-      for (const file of write.keys()) console.log(`+ ${name}/${file}`);
+      for (const file of write.keys()) console.log(`+ ${DIRECTORIES[name]}/${file}`);
     }
-    for (const file of remove) console.log(`- ${name}/${file}`);
+    for (const file of remove) console.log(`- ${DIRECTORIES[name]}/${file}`);
   }
 
   if (dryRun || !plans.some(p => p.write.size || p.remove.length)) return;
