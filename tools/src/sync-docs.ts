@@ -32,15 +32,37 @@ function isMissing(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
 }
 
-// El HTML archivado usa el servidor original. El frontend sirve esas imágenes
-// desde su base HTTPS. No modificar imágenes locales ni otras URLs.
+// El HTML archivado usa el servidor original. Reemplazar su base únicamente
+// si se proporciona --base-url. No modificar imágenes locales ni otras URLs.
 const ARCHIVE = "http://www.alfayomega.pe/images/rollos/";
-const MEDIA = "https://germanfica.com/cienciaceleste/";
 
-function useFrontendImages(doc: DocumentJson): void {
+function parseBaseUrl(value?: string): string | undefined {
+  if (value === undefined) return undefined;
+
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error("Valor inválido para --base-url: se requiere una URL HTTP o HTTPS.");
+  }
+
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw new Error("Valor inválido para --base-url: se requiere una URL HTTP o HTTPS.");
+  }
+  if (url.search || url.hash || url.username || url.password || url.href.includes("?") || url.href.includes("#")) {
+    throw new Error("La opción --base-url no admite credenciales, parámetros ni fragmentos.");
+  }
+
+  if (!url.pathname.endsWith("/")) url.pathname += "/";
+  return url.href;
+}
+
+function useFrontendImages(doc: DocumentJson, baseUrl?: string): void {
+  if (!baseUrl) return;
+
   for (const block of doc.bloques) {
     if (block.t === "img" && block.src?.startsWith(ARCHIVE)) {
-      block.src = MEDIA + block.src.slice(ARCHIVE.length);
+      block.src = baseUrl + block.src.slice(ARCHIVE.length);
     }
   }
 }
@@ -59,7 +81,7 @@ async function list(dir: string): Promise<string[]> {
 }
 
 // El frontend consulta las leyes directamente en las páginas del índice.
-async function collect(name: Collection): Promise<Files> {
+async function collect(name: Collection, baseUrl?: string): Promise<Files> {
   const src = path.join(SOURCE, name);
   const files = new Map<string, string>();
   const load = <T>(file: string) => readJson<T>(path.join(src, file));
@@ -81,7 +103,7 @@ async function collect(name: Collection): Promise<Files> {
       const file = `${id}.json`;
       const doc = await load<DocumentJson>(file);
       check(String(doc.id) === id && Array.isArray(doc.bloques), file);
-      if (name === ROLLOS) useFrontendImages(doc);
+      if (name === ROLLOS) useFrontendImages(doc, baseUrl);
       include(file, doc);
     }
   }
@@ -109,9 +131,9 @@ async function collect(name: Collection): Promise<Files> {
   return files;
 }
 
-async function plan(name: Collection): Promise<Plan> {
+async function plan(name: Collection, baseUrl?: string): Promise<Plan> {
   const dest = path.join(TARGET, name);
-  const files = await collect(name);
+  const files = await collect(name, baseUrl);
   const managed: string[] = [];
   if (name !== LEYES) {
     managed.push(...(await list(dest)).filter(f => /^(?:\d+|README)\.json$/.test(f)));
@@ -173,6 +195,7 @@ async function main(): Promise<void> {
   const { values } = parseArgs({
     options: {
       collection: { type: "string" },
+      "base-url": { type: "string" },
       "dry-run": { type: "boolean", default: false },
     },
   });
@@ -181,8 +204,14 @@ async function main(): Promise<void> {
     throw new Error("Usá --collection rollos|mini|leyes|docs");
   }
   const dryRun = values["dry-run"];
+  const baseUrl = parseBaseUrl(values["base-url"]);
   const names = COLLECTIONS[key as keyof typeof COLLECTIONS];
-  const plans = await Promise.all(names.map(plan));
+
+  if (!baseUrl && names.some(name => name === ROLLOS)) {
+    console.warn("Advertencia: no se proporcionó --base-url. Se conservarán las URLs originales de las imágenes.");
+  }
+
+  const plans = await Promise.all(names.map(name => plan(name, baseUrl)));
 
   for (const { name, write, remove } of plans) {
     const prefix = dryRun ? "[Simulación] " : "";
